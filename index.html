@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Gestor Pilas AA · Equipos & Carga</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./utilities.css" />
+  <script src="./export-xlsx.js"></script>
+  <style>
+    html {font-size: 16.7px;}
+    .text-\[10px\] {font-size: 10.7px!important;}
+    .text-\[11px\] {font-size: 11.7px!important;}
+    .card {overflow-wrap:anywhere;}
+    #batteryModal > .card, #deviceModal > .card, #batchModal > .card {max-height:85dvh;overflow-y:auto;}
+    .record-actions {display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+    .record-actions button {padding:7px 10px;background:#0f172a;border:1px solid #475569;border-radius:8px;font-size:.75rem;color:#cbd5e1;}
+    .history-entry {padding:10px;background:#0f172a;border-radius:10px;border:1px solid #334155;}
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+    }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; }
+    .led-on { background: #f59e0b; box-shadow: 0 0 12px #f59e0b; }
+    .led-done { background: #10b981; box-shadow: 0 0 12px #10b981; }
+    .led-off { background: #475569; }
+    select, input { background: #0f172a; border: 1px solid #475569; color: #f8fafc; border-radius: 10px; }
+    select:focus, input:focus { outline: none; border-color: #f59e0b; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    #navWrapper {position: sticky; top: var(--header-height, 58px); z-index: 35; padding: 6px 12px; background: #0f172a;}
+    #navBar {width: 100%; max-width: 488px; overflow-x: auto; touch-action: pan-x; scrollbar-width: thin; -webkit-overflow-scrolling: touch; justify-content: flex-start;}
+    #navBar button {flex: 1 0 auto; min-height: 42px; justify-content: center; white-space: nowrap;}
+    #navBar button:focus-visible {outline: 2px solid #fbbf24; outline-offset: -2px;}
+    #navBar::-webkit-scrollbar {display: block; height: 3px;}
+    #navBar::-webkit-scrollbar-thumb {background: #64748b; border-radius: 4px;}
+  </style>
+</head>
+<body class="min-h-screen select-none">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800 px-3 py-2.5 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-bold">⚡</div>
+      <div>
+        <h1 class="text-sm font-bold leading-tight text-white">GESTOR PILAS AA</h1>
+        <p class="text-[11px] text-slate-400">Sony BCG-34HH/AR · Multi-Equipo</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button id="btnInstallApp" onclick="triggerInstallPWA()" class="hidden px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow">
+        📲 Instalar
+      </button>
+      <button onclick="requestNotifPermission()" id="btnNotif" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-300">
+        🔔 Avisos
+      </button>
+    </div>
+  </header>
+
+  <!-- Navegación superior fija y desplazable -->
+  <div id="navWrapper" class="flex justify-center">
+    <nav id="navBar" class="pointer-events-auto bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-2xl rounded-2xl px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto max-w-full">
+      <button onclick="switchTab('cargar')" id="nav-cargar" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-400 font-bold text-xs flex items-center gap-1.5 transition">
+        <span>🔌</span><span>Cargar</span>
+      </button>
+      <button onclick="switchTab('equipos')" id="nav-equipos" class="shrink-0 px-3 py-1.5 rounded-xl text-slate-300 text-xs flex items-center gap-1.5 transition">
+        <span>🎮</span><span>Equipos</span>
+      </button>
+      <button onclick="switchTab('pilas')" id="nav-pilas" class="shrink-0 px-3 py-1.5 rounded-xl text-slate-300 text-xs flex items-center gap-1.5 transition">
+        <span>🔋</span><span>Pilas</span>
+      </button>
+      <button onclick="switchTab('ayuda')" id="nav-ayuda" class="shrink-0 px-3 py-1.5 rounded-xl text-slate-300 text-xs flex items-center gap-1.5 transition">
+        <span>📘</span><span>Ayuda</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Main Content -->
+  <main id="mainContainer" class="max-w-lg mx-auto p-3 space-y-3">
+
+    <!-- TAB 1: CARGADOR -->
+    <section id="tab-cargar" class="space-y-3">
+      <div class="card p-3 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-bold text-amber-400 uppercase tracking-wide">Cargador Sony 200mA × 2</div>
+          <div class="text-[11px] text-slate-400">Corte por temporizador a las <b class="text-slate-200">15 horas</b></div>
+        </div>
+        <div class="text-right text-[11px] shrink-0" style="max-width:42%">
+          <span id="summaryCounts" style="display:inline-block" class="font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-1 rounded-lg">0/8 listas</span>
+        </div>
+      </div>
+
+      <!-- Canal Izquierdo -->
+      <div class="card p-3 space-y-2.5" id="channel-left-card">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span id="led-left" class="w-3 h-3 rounded-full led-off inline-block"></span>
+            <h2 class="text-sm font-bold text-white">Canal Izquierdo (Ranuras 1 y 2)</h2>
+          </div>
+          <span id="badge-left" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold">LIBRE</span>
+        </div>
+
+        <div id="setup-left" class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Ranura 1</label>
+              <select id="sel-left-1" class="w-full p-2 text-xs"></select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Ranura 2</label>
+              <select id="sel-left-2" class="w-full p-2 text-xs"></select>
+            </div>
+          </div>
+          <button onclick="startCharge('left')" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow">
+            ⚡ Iniciar Carga (15 horas)
+          </button>
+        </div>
+
+        <div id="active-left" class="hidden space-y-2.5"><div class="record-actions"><button onclick="editCharge('left')">✏️ Corregir carga</button></div>
+          <div class="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800">
+            <div class="flex justify-between items-baseline">
+              <span class="text-xs text-slate-400">Par: <b id="pair-left" class="text-white"></b></span>
+              <span id="rem-left" class="text-base font-mono font-bold text-amber-400">15:00:00</span>
+            </div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden my-2">
+              <div id="bar-left" class="bg-amber-500 h-full transition-all" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>Inicio: <b id="start-left" class="text-slate-200"></b></span>
+              <span>Corte (+15h): <b id="end-left" class="text-emerald-400"></b></span>
+            </div>
+          </div>
+
+          <!-- Recordatorios reales funcionales en Android/Chrome -->
+          <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-2 space-y-1.5">
+            <div class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Agendar aviso a las 15 horas:</div>
+            <button onclick="openNativeAlarm('left')" class="w-full py-3 rounded-lg bg-amber-500 text-slate-950 font-bold text-sm">🔔 Programar alarma en Reloj</button>
+            <p class="text-[10px] text-slate-400">Requiere el puente Android. Confirmá la alarma en Reloj.</p>
+            <div class="grid grid-cols-3 gap-1.5">
+              <a id="gcal-left" target="_blank" rel="noopener" class="py-2 px-1.5 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-[11px] font-bold text-sky-300 flex items-center justify-center gap-1 text-center">
+                📅 Calendar
+              </a>
+              <button onclick="downloadICS('left')" class="py-2 px-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-[11px] font-bold text-emerald-300 flex items-center justify-center gap-1">
+                📅 Evento .ICS
+              </button>
+              <button onclick="copyAlarmText('left')" id="copy-left" class="py-2 px-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-bold text-amber-300 flex items-center justify-center gap-1">
+                📋 Copiar Hora
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="finishCharge('left', true)" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+              ✅ Completar (+1 Ciclo)
+            </button>
+            <button onclick="finishCharge('left', false)" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">
+              ✖ Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Canal Derecho -->
+      <div class="card p-3 space-y-2.5" id="channel-right-card">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span id="led-right" class="w-3 h-3 rounded-full led-off inline-block"></span>
+            <h2 class="text-sm font-bold text-white">Canal Derecho (Ranuras 3 y 4)</h2>
+          </div>
+          <span id="badge-right" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold">LIBRE</span>
+        </div>
+
+        <div id="setup-right" class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Ranura 3</label>
+              <select id="sel-right-1" class="w-full p-2 text-xs"></select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Ranura 4</label>
+              <select id="sel-right-2" class="w-full p-2 text-xs"></select>
+            </div>
+          </div>
+          <button onclick="startCharge('right')" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow">
+            ⚡ Iniciar Carga (15 horas)
+          </button>
+        </div>
+
+        <div id="active-right" class="hidden space-y-2.5"><div class="record-actions"><button onclick="editCharge('right')">✏️ Corregir carga</button></div>
+          <div class="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800">
+            <div class="flex justify-between items-baseline">
+              <span class="text-xs text-slate-400">Par: <b id="pair-right" class="text-white"></b></span>
+              <span id="rem-right" class="text-base font-mono font-bold text-amber-400">15:00:00</span>
+            </div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden my-2">
+              <div id="bar-right" class="bg-amber-500 h-full transition-all" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>Inicio: <b id="start-right" class="text-slate-200"></b></span>
+              <span>Corte (+15h): <b id="end-right" class="text-emerald-400"></b></span>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-2 space-y-1.5">
+            <div class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Agendar aviso a las 15 horas:</div>
+            <button onclick="openNativeAlarm('right')" class="w-full py-3 rounded-lg bg-amber-500 text-slate-950 font-bold text-sm">🔔 Programar alarma en Reloj</button>
+            <p class="text-[10px] text-slate-400">Requiere el puente Android. Confirmá la alarma en Reloj.</p>
+            <div class="grid grid-cols-3 gap-1.5">
+              <a id="gcal-right" target="_blank" rel="noopener" class="py-2 px-1.5 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-[11px] font-bold text-sky-300 flex items-center justify-center gap-1 text-center">
+                📅 Calendar
+              </a>
+              <button onclick="downloadICS('right')" class="py-2 px-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-[11px] font-bold text-emerald-300 flex items-center justify-center gap-1">
+                📅 Evento .ICS
+              </button>
+              <button onclick="copyAlarmText('right')" id="copy-right" class="py-2 px-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-bold text-amber-300 flex items-center justify-center gap-1">
+                📋 Copiar Hora
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="finishCharge('right', true)" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+              ✅ Completar (+1 Ciclo)
+            </button>
+            <button onclick="finishCharge('right', false)" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">
+              ✖ Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EQUIPOS (HANDIES, XBOX, CONTROLES, LUCES, PERSONALIZADOS) -->
+    <section id="tab-equipos" class="hidden space-y-3">
+      <div class="card p-3 flex items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-bold text-sky-400 uppercase">Asignación por Equipo</div>
+          <p class="text-[11px] text-slate-400">Handies (3 AA), Xbox (2 AA), controles, luces o lo que agregues.</p>
+        </div>
+        <button onclick="openDeviceModal()" class="shrink-0 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">
+          + Equipo
+        </button>
+      </div>
+
+      <div id="devices-list" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 3: PILAS (INVENTARIO EDITABLE) -->
+    <section id="tab-pilas" class="hidden space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <button onclick="openBatteryModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+          + Nueva Pila
+        </button>
+        <button onclick="addBatchModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">
+          + Agregar Lote
+        </button>
+      </div>
+
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 text-[11px]">
+        <button onclick="setFilter('all')" id="flt-all" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold">Todas</button>
+        <button onclick="setFilter('ready')" id="flt-ready" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">Listas</button>
+        <button onclick="setFilter('discharged')" id="flt-discharged" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">Descargadas</button>
+        <button onclick="setFilter('charging')" id="flt-charging" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">Cargando</button>
+        <button onclick="setFilter('in_use')" id="flt-in_use" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">En uso</button>
+      </div>
+
+      <div id="inventoryCounts" class="card p-3 text-xs text-slate-300"></div>
+      <div id="repairNotice" class="hidden card p-3 text-xs text-amber-400"></div>
+      <div id="battery-list" class="space-y-2"></div>
+      <div class="card p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2"><b class="text-sm text-sky-400">Historial de movimientos</b><button onclick="addCycleRecord()" class="px-2 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs">+ Ciclos</button></div>
+        <p class="text-xs text-slate-400">Corregí ciclos, fechas y observaciones. Eliminar un registro de ciclos revierte su aporte al total; borrar otros registros solo elimina su anotación.</p>
+        <div id="history-list" class="space-y-2"></div>
+      </div>
+
+      <!-- Respaldo -->
+      <div class="card p-3 space-y-2">
+        <div class="text-xs font-bold text-slate-300">Respaldo y Exportación</div>
+        <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+          <button onclick="exportJSON()" class="py-2 rounded-lg bg-slate-800 border border-slate-700 font-semibold text-sky-300">💾 Backup</button>
+          <button onclick="exportExcel()" class="py-2 rounded-lg bg-slate-800 border border-slate-700 font-semibold text-emerald-300">📊 Excel (.xlsx)</button>
+          <label class="py-2 rounded-lg bg-slate-800 border border-slate-700 font-semibold text-amber-300 text-center cursor-pointer">
+            📂 Cargar
+            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: AYUDA -->
+    <section id="tab-ayuda" class="hidden space-y-3 text-xs text-slate-300 leading-relaxed">
+      <div class="card p-3 space-y-2"><h3 class="text-sm font-bold text-amber-400">V5 · Gestión interconectada</h3><p>Los equipos y el cargador determinan la ubicación de cada pila. En Pilas podés editar ciclos y datos sin cambiar esa ubicación. Para un corte de luz: registrá el intento adicional mediante + Ciclos con su motivo, o corregí el total individual. Las interrupciones no se cuentan como ciclos completos automáticamente. En el historial se pueden corregir fecha, observación y aporte de ciclos. Las asignaciones activas se corrigen en Equipos y Cargar.</p></div>
+      <div class="card p-3 space-y-2 border-amber-500/40">
+        <h2 class="text-sm font-bold text-amber-400">🧭 Navegación superior deslizable</h2>
+        <p class="text-[11px]">
+          Las cuatro solapas están arriba, debajo del título. Si no entran en tu pantalla, deslizá la barra horizontalmente. El sello del alojamiento ya no tapa los botones.
+        </p>
+      </div>
+
+      <div class="card p-3 space-y-2 border-sky-500/40">
+        <h2 class="text-sm font-bold text-sky-400">🔔 Cómo funciona la alarma de 15 horas en Android</h2>
+        <p class="text-[11px]">
+          El botón Programar alarma en Reloj requiere instalar el puente Android Gestor Pilas. Envía la hora y las pilas al reloj del sistema; revisá y confirmá allí que la alarma quedó activa. Sin el puente, usá Calendar, Evento .ICS o Copiar Hora. Los avisos web no garantizan sonido si la aplicación está cerrada.
+        </p>
+        <p>Si cancelás o completás una carga antes de tiempo, eliminá manualmente su alarma en Reloj.</p>
+      </div>
+
+      <div class="card p-3 space-y-2">
+        <h2 class="text-sm font-bold text-emerald-400">🎮 Pestaña Equipos (Multi-uso)</h2>
+        <ul class="list-disc pl-4 space-y-1 text-[11px]">
+          <li>Ya vienen creados <b>Handy 1 (3 pilas)</b>, <b>Handy 2 (3 pilas)</b>, <b>Mando Xbox (2 pilas)</b>, <b>Control Remoto (2 pilas)</b> y <b>Linterna / Luz LED (2 pilas)</b>.</li>
+          <li>Con <b>+ Equipo</b> podés crear cualquier otro dispositivo indicando cuántas pilas lleva (1, 2, 3 o 4 AA) y sus horas estimadas.</li>
+          <li>En cada pila activa ves exactamente en qué equipo está colocada.</li>
+        </ul>
+      </div>
+
+      <div class="card p-3 space-y-2">
+        <h2 class="text-sm font-bold text-purple-400">🔋 Identificación Física y Mantenimiento</h2>
+        <ul class="list-disc pl-4 space-y-1 text-[11px]">
+          <li><b>Etiquetado:</b> Escribí <b>A1..A4</b> y <b>B1..B4</b> en un papelito chico y cubrilo dando una vuelta completa con cinta transparente (Scotch) para protegerlo del roce.</li>
+          <li><b>Cargador Sony:</b> Siempre cargá de a <b>2 o 4 pilas</b>. Al terminar las 15 horas, tocá <b>✅ Completar (+1 Ciclo)</b>.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Editar/Crear Pila -->
+  <div id="batteryModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="card w-full max-w-sm p-4 space-y-3">
+      <h3 id="modalTitle" class="text-sm font-bold text-white">Editar Pila</h3>
+      <input type="hidden" id="edit-id" />
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] text-slate-400">Código ID</label>
+          <input id="edit-code" type="text" placeholder="Ej: C1" class="w-full p-2 text-xs uppercase" />
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400">Capacidad (mAh)</label>
+          <input id="edit-mah" type="number" value="2700" class="w-full p-2 text-xs" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] text-slate-400">Marca / Modelo</label>
+          <input id="edit-brand" type="text" value="Noga Ni-MH" class="w-full p-2 text-xs" />
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400">Estado</label>
+          <select id="edit-status" class="w-full p-2 text-xs">
+            <option value="ready">Lista (Cargada)</option>
+            <option value="discharged">Descargada</option>
+            <option value="damaged">Dañada / Revisar</option>
+            <option value="in_use" disabled>En uso (según equipo)</option>
+            <option value="charging" disabled>Cargando (según cargador)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] text-slate-400">Voltaje Tester (V)</label>
+          <input id="edit-volt" type="text" placeholder="Ej: 1.38" class="w-full p-2 text-xs" />
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400">Ciclos registrados</label>
+          <input id="edit-cycles" type="number" value="0" class="w-full p-2 text-xs" />
+        </div>
+      </div>
+      <div>
+        <label class="text-[10px] text-slate-400">Notas / Destino habitual</label>
+        <input id="edit-note" type="text" placeholder="Ej: Handy 1 / Xbox" class="w-full p-2 text-xs" />
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="btnDeleteBat" onclick="deleteBattery()" class="px-3 py-2 rounded-lg bg-rose-600/20 text-rose-400 border border-rose-600/40 text-xs font-bold">🗑</button>
+        <button onclick="closeBatteryModal()" class="flex-1 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+        <button onclick="saveBattery()" class="flex-1 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lote -->
+  <div id="batchModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="card w-full max-w-sm p-4 space-y-3">
+      <h3 class="text-sm font-bold text-white">Agregar Lote de Pilas</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] text-slate-400">Prefijo (ej: C o S)</label>
+          <input id="batch-prefix" type="text" value="C" maxlength="3" class="w-full p-2 text-xs uppercase" />
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400">Cantidad</label>
+          <input id="batch-count" type="number" value="4" min="1" max="20" class="w-full p-2 text-xs" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] text-slate-400">Marca</label>
+          <input id="batch-brand" type="text" value="Noga Ni-MH" class="w-full p-2 text-xs" />
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400">Capacidad (mAh)</label>
+          <input id="batch-mah" type="number" value="2700" class="w-full p-2 text-xs" />
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button onclick="document.getElementById('batchModal').classList.add('hidden')" class="flex-1 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+        <button onclick="createBatch()" class="flex-1 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold">Crear Lote</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ajuste documentado de ciclos -->
+  <div id="cycleModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="card w-full max-w-sm p-4 space-y-3" style="max-height:85dvh;overflow-y:auto">
+      <h3 class="text-sm font-bold text-amber-400">Registrar ajuste de ciclos</h3>
+      <p class="text-xs text-slate-400">Seleccioná las pilas afectadas. El ajuste no cambia su ubicación ni su estado.</p>
+      <div id="cycleChoices" class="grid grid-cols-2 gap-2"></div>
+      <div><label class="text-xs text-slate-400">Ciclos adicionales (+) o corrección (-)</label><input id="cycleDelta" type="number" step="1" value="1" class="w-full p-2 text-xs"></div>
+      <div><label class="text-xs text-slate-400">Fecha y hora</label><input id="cycleDate" type="datetime-local" class="w-full p-2 text-xs"></div>
+      <div><label class="text-xs text-slate-400">Motivo</label><input id="cycleNote" class="w-full p-2 text-xs" placeholder="Ej. Corte de luz y reinicio"></div>
+      <div class="grid grid-cols-2 gap-2"><button onclick="document.getElementById('cycleModal').classList.add('hidden')" class="py-2 rounded-lg bg-slate-800 text-slate-300 text-xs">Cancelar</button><button onclick="saveCycleRecord()" class="py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs">Guardar ajuste</button></div>
+    </div>
+  </div>
+
+  <!-- Modal Nuevo Equipo -->
+  <div id="deviceModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="card w-full max-w-sm p-4 space-y-3">
+      <h3 id="deviceModalTitle" class="text-sm font-bold text-white">Agregar Nuevo Equipo</h3><input id="dev-edit-id" type="hidden">
+      <div>
+        <label class="text-[10px] text-slate-400">Nombre del equipo</label>
+        <input id="dev-name" type="text" placeholder="Ej: Mouse inalámbrico / Luz bici" class="w-full p-2 text-xs" />
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label class="text-[10px] text-slate-400">Ícono</label>
+          <select id="dev-icon" class="w-full p-2 text-xs">
+            <option value="📻">📻 Radio</option>
+            <option value="🎮">🎮 Joystick</option>
+            <option value="📺">📺 Control</option>
+            <option value="🔦">🔦 Luz/Linterna</option>
+            <option value="🖱️">🖱️ Mouse/PC</option>
+            <option value="🔧">🔧 Herramienta</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400">Cant. Pilas</label>
+          <select id="dev-slots" class="w-full p-2 text-xs">
+            <option value="1">1 pila AA</option>
+            <option value="2" selected>2 pilas AA</option>
+            <option value="3">3 pilas AA</option>
+            <option value="4">4 pilas AA</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] text-slate-400">Horas est.</label>
+          <input id="dev-hours" type="number" value="30" min="1" class="w-full p-2 text-xs" />
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button onclick="document.getElementById('deviceModal').classList.add('hidden')" class="flex-1 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
+        <button onclick="createDevice()" class="flex-1 py-2 rounded-lg bg-sky-500 text-slate-950 text-xs font-bold">Agregar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const STORAGE_KEY = 'gestor_pilas_aa_v3';
+const CHARGE_DURATION_MS = 15 * 60 * 60 * 1000;
+let currentFilter = 'all';
+let deferredInstallPrompt = null;
+
+const defaultBatteries = [
+  { id: 'A1', code: 'A1', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Juego A' },
+  { id: 'A2', code: 'A2', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Juego A' },
+  { id: 'A3', code: 'A3', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Juego A' },
+  { id: 'A4', code: 'A4', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Reserva / Multi-uso' },
+  { id: 'B1', code: 'B1', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Juego B' },
+  { id: 'B2', code: 'B2', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Juego B' },
+  { id: 'B3', code: 'B3', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Juego B' },
+  { id: 'B4', code: 'B4', brand: 'Noga Ni-MH', mah: 2700, status: 'discharged', cycles: 0, volt: '', note: 'Reserva / Multi-uso' }
+];
+
+const defaultDevices = [
+  { id: 'handy1', name: 'Handy 1 (MD207AR)', icon: '📻', slots: 3, estHours: 20, hasModes: true, mode: 'moderate', batteries: [], startedAt: null, builtin: true },
+  { id: 'handy2', name: 'Handy 2 (MD207AR)', icon: '📻', slots: 3, estHours: 20, hasModes: true, mode: 'moderate', batteries: [], startedAt: null, builtin: true },
+  { id: 'xbox', name: 'Mando de Xbox', icon: '🎮', slots: 2, estHours: 30, hasModes: false, mode: 'normal', batteries: [], startedAt: null, builtin: true },
+  { id: 'remote', name: 'Control Remoto', icon: '📺', slots: 2, estHours: 120, hasModes: false, mode: 'normal', batteries: [], startedAt: null, builtin: true },
+  { id: 'light', name: 'Linterna / Luz LED', icon: '🔦', slots: 2, estHours: 12, hasModes: false, mode: 'normal', batteries: [], startedAt: null, builtin: true }
+];
+
+let state = loadState();
+// Conservar los datos originales antes de reparar registros incompatibles.
+try { if(!localStorage.getItem(STORAGE_KEY+'_pre_v5')) localStorage.setItem(STORAGE_KEY+'_pre_v5',JSON.stringify(state)); } catch(e) {}
+reconcile();
+saveState();
+
+function battery(id) { return state.batteries.find(b=>b.id===id); }
+function codes(ids) { return ids.map(id=>battery(id)?.code||id).join(' + '); }
+function esc(value) { return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function uid(){return globalThis.crypto?.randomUUID?.() || Date.now()+'_'+Math.random().toString(36).slice(2);}
+function record(type,ids,note='',delta=0,at=Date.now()) {
+  state.history ||= []; const e={id:uid(),type,ids:[...ids],codes:codes(ids),note,delta,at}; state.history.unshift(e); return e;
+}
+function reconcile(){
+  state.history ||= []; state.charger ||= {left:null,right:null}; state.devices ||= [];
+  const valid=new Set(state.batteries.map(b=>b.id)), used=new Map(), charging=new Set(), fixes=[];
+  // El equipo físico declarado tiene prioridad sobre una carga pendiente antigua.
+  // Entre equipos en conflicto, prevalece la asignación más reciente.
+  const devs=[...state.devices].sort((a,b)=>(b.startedAt||0)-(a.startedAt||0));
+  for(const d of devs){
+    const old=Array.isArray(d.batteries)?d.batteries:[];
+    const ids=[...new Set(old)].filter(id=>valid.has(id)&&!used.has(id)).slice(0,d.slots);
+    if(ids.length!==old.length) fixes.push('Asignación corregida en '+d.name);
+    d.batteries=ids; if(!ids.length)d.startedAt=null;
+    for(const id of ids) used.set(id,d);
+  }
+  for(const ch of ['left','right']){
+    const c=state.charger[ch]; if(!c)continue;
+    const ids=[c.b1,c.b2];
+    if(ids[0]===ids[1]||ids.some(id=>!valid.has(id)||used.has(id)||charging.has(id))){
+      fixes.push('Canal '+(ch==='left'?'izquierdo':'derecho')+' liberado por conflicto: '+codes(ids));
+      record('Carga incompatible archivada',ids,'No se sumaron ciclos automáticamente. Revisar carga real.');
+      state.charger[ch]=null; continue;
+    }
+    ids.forEach(id=>charging.add(id));
+  }
+  for(const b of state.batteries){
+    b.cycles=Math.max(0,Math.trunc(Number(b.cycles)||0));
+    if(used.has(b.id)){b.status='in_use';b.assignedTo=used.get(b.id).name;}
+    else if(charging.has(b.id)){b.status='charging';b.assignedTo=null;}
+    else {if(b.status==='in_use'||b.status==='charging')b.status='discharged'; b.assignedTo=null;}
+  }
+  if(fixes.length){state.repairNotice=fixes.join('. ')+'. Revisá el estado físico de las pilas liberadas; no se modificaron sus ciclos.';}
+}
+function orderedBatteries(){const rank={in_use:0,charging:1,ready:2,discharged:3,damaged:4};return [...state.batteries].sort((a,b)=>(rank[a.status]??9)-(rank[b.status]??9)||a.code.localeCompare(b.code,'es',{numeric:true}));}
+function askDate(ts){const d=new Date(ts||Date.now());const local=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);const v=prompt('Fecha y hora (AAAA-MM-DDTHH:MM)',local);if(v===null)return null;const n=new Date(v).getTime();if(!Number.isFinite(n)||n>Date.now()){alert('Fecha inválida o futura.');return null;}return n;}
+function askIds(defaultIds,allowed,required=null){const v=prompt('Códigos separados por coma. Disponibles: '+codes(allowed),defaultIds.map(id=>battery(id)?.code||id).join(', '));if(v===null)return null;const parts=v.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean);const ids=parts.map(x=>state.batteries.find(b=>b.code.toUpperCase()===x)?.id);if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!allowed.includes(id))||(required!==null&&ids.length!==required)){alert('Selección inválida. Revisá cantidad y disponibilidad.');return null;}return ids;}
+function applyDelta(ids,delta){if(ids.some(id=>!battery(id)||battery(id).cycles+delta<0)){alert('El ajuste dejaría ciclos negativos o incluye una pila eliminada.');return false;}ids.forEach(id=>battery(id).cycles+=delta);return true;}
+function addCycleRecord(){const d=new Date();document.getElementById('cycleChoices').innerHTML=orderedBatteries().map(b=>`<label class="flex gap-2 items-center p-2 rounded-lg bg-slate-900 text-xs"><input type="checkbox" value="${esc(b.id)}" class="cycle-choice"> ${esc(b.code)} · ${b.cycles} c.</label>`).join('');document.getElementById('cycleDelta').value=1;document.getElementById('cycleNote').value='';document.getElementById('cycleDate').value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);document.getElementById('cycleModal').classList.remove('hidden');}
+function saveCycleRecord(){const ids=[...document.querySelectorAll('.cycle-choice:checked')].map(x=>x.value);const delta=Number(document.getElementById('cycleDelta').value),note=document.getElementById('cycleNote').value.trim(),at=new Date(document.getElementById('cycleDate').value).getTime();if(!ids.length||!Number.isInteger(delta)||!delta||!note||!Number.isFinite(at)||at>Date.now()){alert('Seleccioná las pilas, ingresá un ajuste entero, fecha válida y motivo.');return;}if(!applyDelta(ids,delta))return;record('Ajuste de ciclos',ids,note,delta,at);saveState();document.getElementById('cycleModal').classList.add('hidden');renderAll();}
+function renderHistory(){const el=document.getElementById('history-list');el.innerHTML=state.history.length?[...state.history].sort((a,b)=>b.at-a.at).map(e=>`<div class="history-entry text-xs"><b>${esc(e.type)} · ${esc(e.codes)}</b><div class="text-slate-400">${formatDateTime(e.at)}${e.delta?' · '+(e.delta>0?'+':'')+e.delta+' ciclo(s) por pila':''}</div><div>${esc(e.note)}</div><div class="record-actions"><button onclick="editRecord('${e.id}')">✏️ Corregir</button><button onclick="deleteRecord('${e.id}')">🗑 Eliminar</button></div></div>`).join(''):'<p class="text-xs text-slate-400">Todavía no hay movimientos registrados en V5.</p>';}
+function editRecord(id){const e=state.history.find(x=>x.id===id);if(!e)return;const note=prompt('Observación',e.note||'');if(note===null)return;const at=askDate(e.at);if(at===null)return;let delta=e.delta||0;if(e.delta||e.type==='Ajuste de ciclos'||e.type==='Carga completada'){const v=prompt('Ciclos que aporta este registro por pila',String(delta));if(v===null)return;delta=Number(v);if(!Number.isInteger(delta)){alert('Ingresá un entero.');return;}if(delta!==e.delta&&!applyDelta(e.ids,delta-(e.delta||0)))return;}Object.assign(e,{note,at,delta});saveState();renderAll();}
+function deleteRecord(id){const e=state.history.find(x=>x.id===id);if(!e||!confirm(e.delta?'¿Eliminar el registro y revertir sus ciclos?':'¿Eliminar solo esta anotación del historial? No cambia la ubicación actual.'))return;if(e.delta&&!applyDelta(e.ids,-e.delta))return;state.history=state.history.filter(x=>x.id!==id);saveState();renderAll();}
+function editCharge(ch){const c=state.charger[ch];if(!c)return;const allowed=state.batteries.filter(b=>['ready','discharged'].includes(b.status)||[c.b1,c.b2].includes(b.id)).map(b=>b.id);const ids=askIds([c.b1,c.b2],allowed,2);if(!ids)return;const at=askDate(c.startTime);if(at===null)return;const old=[c.b1,c.b2];old.filter(id=>!ids.includes(id)).forEach(id=>{battery(id).status='discharged';});Object.assign(c,{b1:ids[0],b2:ids[1],startTime:at,endTime:at+CHARGE_DURATION_MS,notified:false});record('Carga corregida',ids,'Inicio corregido: '+formatDateTime(at)+'; revisar alarma externa.');saveState();renderAll();}
+function editAssignment(id){const d=state.devices.find(x=>x.id===id);if(!d||!d.batteries.length)return;const allowed=state.batteries.filter(b=>b.status==='ready'||d.batteries.includes(b.id)).map(b=>b.id);const ids=askIds(d.batteries,allowed,d.slots);if(!ids)return;const at=askDate(d.startedAt);if(at===null)return;let mode=d.mode;if(d.hasModes){const v=prompt('Modo: moderado o constante',mode==='constant'?'constante':'moderado');if(v===null)return;if(!['moderado','constante'].includes(v.toLowerCase())){alert('Modo inválido');return;}mode=v.toLowerCase()==='constante'?'constant':'moderate';}d.batteries.filter(id=>!ids.includes(id)).forEach(id=>battery(id).status='ready');Object.assign(d,{batteries:ids,startedAt:at,mode});record('Asignación corregida',ids,d.name);saveState();renderAll();}
+function cancelRepairNotice(){state.repairNotice='';saveState();renderAll();}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.batteries) && Array.isArray(parsed.devices)) return parsed;
+    }
+    // Migración desde v2 si existía
+    const oldRaw = localStorage.getItem('gestor_pilas_md207ar_v2');
+    if (oldRaw) {
+      const old = JSON.parse(oldRaw);
+      const devs = JSON.parse(JSON.stringify(defaultDevices));
+      if (old.handies && old.handies[1]) {
+        devs[0].batteries = old.handies[1].batteries || [];
+        devs[0].mode = old.handies[1].mode || 'moderate';
+        devs[0].startedAt = old.handies[1].startedAt || null;
+      }
+      if (old.handies && old.handies[2]) {
+        devs[1].batteries = old.handies[2].batteries || [];
+        devs[1].mode = old.handies[2].mode || 'moderate';
+        devs[1].startedAt = old.handies[2].startedAt || null;
+      }
+      return {
+        batteries: old.batteries || defaultBatteries,
+        charger: old.charger || { left: null, right: null },
+        devices: devs
+      };
+    }
+  } catch (e) {}
+  return {
+    batteries: defaultBatteries,
+    charger: { left: null, right: null },
+    devices: defaultDevices
+  };
+}
+
+function saveState() {
+  reconcile();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+// Mantener la navegación debajo del encabezado, incluso al cambiar su altura.
+const header = document.querySelector('header');
+function syncHeaderHeight() { document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px'); }
+syncHeaderHeight();
+if ('ResizeObserver' in window) new ResizeObserver(syncHeaderHeight).observe(header);
+window.addEventListener('resize', syncHeaderHeight);
+
+// PWA Service Worker & Install Prompt
+if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('btnInstallApp').classList.remove('hidden');
+});
+
+async function triggerInstallPWA() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  document.getElementById('btnInstallApp').classList.add('hidden');
+}
+
+function requestNotifPermission() {
+  if (!('Notification' in window)) {
+    alert('Tu navegador no soporta notificaciones.');
+    return;
+  }
+  Notification.requestPermission().then((perm) => {
+    if (perm === 'granted') {
+      document.getElementById('btnNotif').textContent = '🔔 Activo';
+      document.getElementById('btnNotif').classList.add('text-emerald-400', 'border-emerald-500/40');
+    }
+  });
+}
+
+function switchTab(tab) {
+  ['cargar', 'equipos', 'pilas', 'ayuda'].forEach((t) => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+    const nav = document.getElementById('nav-' + t);
+    if (t === tab) {
+      nav.className = 'shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-400 font-bold text-xs flex items-center gap-1.5 transition';
+    } else {
+      nav.className = 'shrink-0 px-3 py-1.5 rounded-xl text-slate-300 text-xs flex items-center gap-1.5 transition';
+    }
+  });
+  renderAll();
+}
+
+function formatDateTime(ts) {
+  const d = new Date(ts);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm} ${hh}:${min}`;
+}
+
+function formatTimeOnly(ts) {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function formatDuration(ms) {
+  if (ms <= 0) return '00:00:00';
+  const totalSec = Math.floor(ms / 1000);
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const s = String(totalSec % 60).padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
+function openNativeAlarm(ch) {
+  const slot = state.charger[ch];
+  if (!slot) return;
+  if (!/Android/i.test(navigator.userAgent)) { alert('Esta integración requiere Android. Usá Calendar o copiar hora.'); return; }
+  if (slot.endTime <= Date.now()) { alert('Las 15 horas ya se cumplieron. No se programará una alarma para otro día.'); return; }
+  const codes = [slot.b1, slot.b2].map(id => state.batteries.find(b=>b.id===id)?.code || id).join(' + ');
+  const label = 'Pilas ' + codes + ' · canal ' + (ch==='left'?'izquierdo':'derecho');
+  const fallback = new URL(location.href); fallback.searchParams.set('alarm_bridge', 'missing');
+  location.href = 'intent://set?at=' + encodeURIComponent(slot.endTime) + '&label=' + encodeURIComponent(label) + '#Intent;scheme=gestorpilas;package=ar.wac.gestorpilas.alarma;S.browser_fallback_url=' + encodeURIComponent(fallback.href) + ';end';
+}
+if (new URLSearchParams(location.search).get('alarm_bridge') === 'missing') {
+  const clean = new URL(location.href); clean.searchParams.delete('alarm_bridge'); history.replaceState(null,'',clean);
+  setTimeout(()=>alert('No se pudo abrir el puente Android. Instalalo primero o usá Copiar Hora / Calendar.'), 250);
+}
+
+function buildGoogleCalendarUrl(ch) {
+  const slot = state.charger[ch];
+  if (!slot) return '#';
+  const end = new Date(slot.endTime);
+  const endPlus15 = new Date(slot.endTime + 15 * 60000);
+  const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const title = encodeURIComponent(`⚡ Sacar pilas ${slot.b1} y ${slot.b2} del cargador Sony`);
+  const details = encodeURIComponent(`Se cumplieron las 15 horas de carga en el Canal ${ch === 'left' ? 'Izquierdo' : 'Derecho'} del cargador Sony BCG-34HH/AR.`);
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${fmt(end)}/${fmt(endPlus15)}&details=${details}`;
+}
+
+function copyAlarmText(ch) {
+  const slot = state.charger[ch];
+  if (!slot) return;
+  const hora = formatTimeOnly(slot.endTime);
+  const fecha = formatDateTime(slot.endTime);
+  const texto = `Alarma ${hora} (${fecha}) - Sacar pilas ${slot.b1} y ${slot.b2} del cargador Sony`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(hora).then(() => {
+      const btn = document.getElementById(`copy-${ch}`);
+      btn.textContent = `✅ ${hora}`;
+      setTimeout(() => { btn.textContent = '📋 Copiar Hora'; }, 2500);
+    });
+  } else {
+    alert(texto);
+  }
+}
+
+function downloadICS(ch) {
+  const slot = state.charger[ch];
+  if (!slot) return;
+  const end = new Date(slot.endTime);
+  const endPlus = new Date(slot.endTime + 10 * 60000);
+  const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//GestorPilasAA//ES',
+    'BEGIN:VEVENT',
+    `UID:pilas-${ch}-${slot.startTime}@aa`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(end)}`,
+    `DTEND:${fmt(endPlus)}`,
+    `SUMMARY:Sacar pilas ${slot.b1} y ${slot.b2} del cargador Sony (15h)`,
+    'BEGIN:VALARM',
+    'TRIGGER:-PT0M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Carga completa de 15 horas',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `alarma-pilas-${slot.b1}-${slot.b2}.ics`;
+  a.click();
+}
+
+function startCharge(ch) {
+  const b1 = document.getElementById(`sel-${ch}-1`).value;
+  const b2 = document.getElementById(`sel-${ch}-2`).value;
+  if (!b1 || !b2 || b1 === b2) {
+    alert('Seleccioná dos pilas distintas para cerrar el par del cargador Sony.');
+    return;
+  }
+  if(state.charger[ch] || ![b1,b2].every(id=>['ready','discharged'].includes(battery(id)?.status))){alert('Una pila no está disponible o el canal está ocupado.');return;}
+  const now = Date.now();
+  state.charger[ch] = {
+    b1,
+    b2,
+    startTime: now,
+    endTime: now + CHARGE_DURATION_MS,
+    notified: false
+  };
+  state.batteries.forEach((b) => {
+    if (b.id === b1 || b.id === b2) {
+      b.status = 'charging';
+      b.assignedTo = null;
+    }
+  });
+  record("Inicio de carga",[b1,b2],ch==='left'?'Canal izquierdo':'Canal derecho');
+  saveState();
+  renderAll();
+}
+
+function finishCharge(ch, completed) {
+  const slot = state.charger[ch];
+  if (!slot) return;
+  if(completed && Date.now()<slot.endTime && !confirm('Todavía no pasaron 15 horas. ¿Registrar igualmente un ciclo completado?'))return;
+  if(!completed&&!confirm('¿Cancelar la carga? No se suma un ciclo; podés registrar un ajuste por interrupción en Historial.'))return;
+  record(completed?'Carga completada':'Carga cancelada',[slot.b1,slot.b2],ch==='left'?'Canal izquierdo':'Canal derecho',completed?1:0);
+  state.batteries.forEach((b) => {
+    if (b.id === slot.b1 || b.id === slot.b2) {
+      if (completed) {
+        b.status = 'ready';
+        b.cycles = (b.cycles || 0) + 1;
+      } else {
+        b.status = 'discharged';
+      }
+    }
+  });
+  state.charger[ch] = null;
+  saveState();
+  renderAll();
+}
+
+function renderCharger() {
+  const available = state.batteries.filter((b) => b.status === 'discharged' || b.status === 'ready');
+  ['left', 'right'].forEach((ch) => {
+    const slot = state.charger[ch];
+    const setupEl = document.getElementById(`setup-${ch}`);
+    const activeEl = document.getElementById(`active-${ch}`);
+    const ledEl = document.getElementById(`led-${ch}`);
+    const badgeEl = document.getElementById(`badge-${ch}`);
+
+    if (!slot) {
+      setupEl.classList.remove('hidden');
+      activeEl.classList.add('hidden');
+      ledEl.className = 'w-3 h-3 rounded-full led-off inline-block';
+      badgeEl.textContent = 'LIBRE';
+      badgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold';
+
+      const s1 = document.getElementById(`sel-${ch}-1`);
+      const s2 = document.getElementById(`sel-${ch}-2`);
+      const prev1 = s1.value;
+      const prev2 = s2.value;
+      const opts = available.map((b) => `<option value="${b.id}">${esc(b.code)} (${b.status === 'discharged' ? 'Descargada' : 'Lista'} · ${b.mah}mAh)</option>`).join('');
+      s1.innerHTML = `<option value="">-- Elegir --</option>` + opts;
+      s2.innerHTML = `<option value="">-- Elegir --</option>` + opts;
+      if (prev1) s1.value = prev1;
+      if (prev2) s2.value = prev2;
+    } else {
+      setupEl.classList.add('hidden');
+      activeEl.classList.remove('hidden');
+      document.getElementById(`pair-${ch}`).textContent = codes([slot.b1,slot.b2]);
+      document.getElementById(`start-${ch}`).textContent = formatDateTime(slot.startTime);
+      document.getElementById(`end-${ch}`).textContent = formatDateTime(slot.endTime);
+      document.getElementById(`gcal-${ch}`).href = buildGoogleCalendarUrl(ch);
+      updateTimers();
+    }
+  });
+}
+
+function updateTimers() {
+  const now = Date.now();
+  ['left', 'right'].forEach((ch) => {
+    const slot = state.charger[ch];
+    if (!slot) return;
+    const rem = slot.endTime - now;
+    const pct = Math.min(100, Math.max(0, ((now - slot.startTime) / CHARGE_DURATION_MS) * 100));
+    document.getElementById(`rem-${ch}`).textContent = rem > 0 ? formatDuration(rem) : '¡COMPLETA!';
+    document.getElementById(`bar-${ch}`).style.width = `${pct}%`;
+
+    const ledEl = document.getElementById(`led-${ch}`);
+    const badgeEl = document.getElementById(`badge-${ch}`);
+    if (rem <= 0) {
+      ledEl.className = 'w-3 h-3 rounded-full led-done inline-block';
+      badgeEl.textContent = '15H CUMPLIDAS';
+      badgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold';
+      if (!slot.notified) {
+        slot.notified = true;
+        saveState();
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const options = {body: `Las pilas ${slot.b1} y ${slot.b2} terminaron su ciclo en el cargador Sony.`};
+          if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(r=>r?.showNotification('⚡ Carga de 15h completada', options)).catch(()=>{});
+        }
+      }
+    } else {
+      ledEl.className = 'w-3 h-3 rounded-full led-on inline-block animate-pulse';
+      badgeEl.textContent = 'CARGANDO';
+      badgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold';
+    }
+  });
+}
+
+function renderDevices() {
+  const container = document.getElementById('devices-list');
+  const readyBats = state.batteries.filter((b) => b.status === 'ready');
+  const opts = readyBats.map((b) => `<option value="${b.id}">${esc(b.code)} (${b.mah}mAh)</option>`).join('');
+
+  container.innerHTML = [...state.devices].sort((a,b)=>Number(!!b.batteries?.length)-Number(!!a.batteries?.length)).map((dev) => {
+    const active = dev.batteries && dev.batteries.length > 0;
+    if (active) {
+      const elapsedHrs = dev.startedAt ? ((Date.now() - dev.startedAt) / 3600000).toFixed(1) : '0.0';
+      const maxHrs = dev.hasModes ? (dev.mode === 'constant' ? 6 : 20) : (dev.estHours || 24);
+      const pct = Math.min(100, (parseFloat(elapsedHrs) / maxHrs) * 100);
+      const modeBadge = dev.hasModes ? (dev.mode === 'constant' ? 'Constante ~6h' : 'Moderado ~20h') : `Est. ~${maxHrs}h`;
+
+      return `
+        <div class="card p-3 space-y-2.5 border-sky-500/40">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">${esc(dev.icon)} ${esc(dev.name)}</h3>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold">${dev.batteries.length===dev.slots?'EN USO':'INCOMPLETO'} · ${modeBadge}</span>
+          </div>
+          <div class="flex gap-1.5 flex-wrap">
+            ${dev.batteries.map((id) => `<span class="flex-1 min-w-[60px] text-center py-1.5 rounded-lg bg-slate-900 border border-sky-500/40 text-xs font-bold text-sky-300">🔋 ${esc(battery(id)?.code||id)}</span>`).join('')}
+          </div>
+          <div class="bg-slate-950/70 p-2 rounded-xl border border-slate-800 space-y-1">
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <span>Colocadas: <b class="text-slate-200">${formatDateTime(dev.startedAt)}</b></span>
+              <span>Uso: <b class="text-white">${elapsedHrs}h</b> / ${maxHrs}h</span>
+            </div>
+            <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+              <div class="bg-sky-400 h-full" style="width:${pct}%"></div>
+            </div>
+          </div>
+          <div class="record-actions"><button onclick="editAssignment('${dev.id}')">✏️ Corregir asignación</button><button onclick="openDeviceModal('${dev.id}')">⚙️ Editar equipo</button></div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="unloadDevice('${dev.id}', 'discharged')" class="py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold">
+              🪫 Sacar (Descargadas)
+            </button>
+            <button onclick="unloadDevice('${dev.id}', 'ready')" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold">
+              🔄 Sacar (Aún con carga)
+            </button>
+          </div>
+        </div>
+      `;
+    } else {
+      let selectors = '';
+      for (let i = 0; i < dev.slots; i++) {
+        selectors += `<select id="dev-${dev.id}-s${i}" class="p-2 text-xs flex-1 min-w-[75px]"><option value="">Pila ${i + 1}</option>${opts}</select>`;
+      }
+      const modeSelect = dev.hasModes ? `
+        <select id="dev-${dev.id}-mode" class="p-2 text-xs flex-1">
+          <option value="moderate">Moderado (~20h)</option>
+          <option value="constant">Constante (~6h)</option>
+        </select>
+      ` : `<span class="text-[11px] text-slate-400 flex-1">Requiere <b>${dev.slots}</b> pila${dev.slots > 1 ? 's' : ''} AA (~${dev.estHours}h)</span>`;
+
+      const delBtn = `<button onclick="deleteDevice('${dev.id}')" class="px-2 py-1 rounded bg-rose-500/15 text-rose-400 text-[10px]">🗑</button>`;
+
+      return `
+        <div class="card p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">${esc(dev.icon)} ${esc(dev.name)}</h3>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">SIN PILAS</span>
+              <button onclick="openDeviceModal('${dev.id}')" class="px-2 py-1 text-xs text-sky-300">✏️</button>${delBtn}
+            </div>
+          </div>
+          <div class="flex gap-1.5 flex-wrap">${selectors}</div>
+          <div class="flex items-center gap-2">
+            ${modeSelect}
+            <button onclick="loadDevice('${dev.id}')" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">
+              Colocar
+            </button>
+          </div>
+        </div>
+      `;
+    }
+  }).join('');
+}
+
+function loadDevice(devId) {
+  const dev = state.devices.find((d) => d.id === devId);
+  if (!dev) return;
+  const chosen = [];
+  for (let i = 0; i < dev.slots; i++) {
+    const val = document.getElementById(`dev-${dev.id}-s${i}`).value;
+    if (val) chosen.push(val);
+  }
+  if (chosen.length < dev.slots || new Set(chosen).size < dev.slots) {
+    alert(`Seleccioná ${dev.slots} pila${dev.slots > 1 ? 's' : ''} distinta${dev.slots > 1 ? 's' : ''} en estado Lista.`);
+    return;
+  }
+  if(dev.batteries?.length||chosen.some(id=>battery(id)?.status!=='ready')){alert('Una pila ya no está disponible.');return;}
+  const modeEl = document.getElementById(`dev-${dev.id}-mode`);
+  dev.batteries = chosen;
+  dev.mode = modeEl ? modeEl.value : 'normal';
+  dev.startedAt = Date.now();
+
+  state.batteries.forEach((b) => {
+    if (chosen.includes(b.id)) {
+      b.status = 'in_use';
+      b.assignedTo = dev.name;
+    }
+  });
+  record("Colocación en equipo",chosen,dev.name);
+  saveState();
+  renderAll();
+}
+
+function unloadDevice(devId, nextStatus) {
+  const dev = state.devices.find((d) => d.id === devId);
+  if (!dev) return;
+  const ids = dev.batteries || [];
+  state.batteries.forEach((b) => {
+    if (ids.includes(b.id)) {
+      b.status = nextStatus;
+      b.assignedTo = null;
+    }
+  });
+  record("Retiro de equipo",ids,dev.name+" · "+(nextStatus==='ready'?'Aún con carga':'Descargadas'));
+  dev.batteries = [];
+  dev.startedAt = null;
+  saveState();
+  renderAll();
+}
+
+function openDeviceModal(id='') {
+  const d=state.devices.find(x=>x.id===id);
+  document.getElementById('dev-edit-id').value=id;
+  document.getElementById('deviceModalTitle').textContent=d?'Editar equipo':'Agregar nuevo equipo';
+  document.getElementById('dev-name').value=d?.name||'';
+  document.getElementById('dev-icon').value=d?.icon||'📻';
+  document.getElementById('dev-slots').value=d?.slots||2;
+  document.getElementById('dev-slots').disabled=!!d?.batteries?.length;
+  document.getElementById('dev-hours').value=d?.estHours||30;
+  document.getElementById('deviceModal').classList.remove('hidden');
+}
+
+function createDevice() {
+  const name = document.getElementById('dev-name').value.trim();
+  if (!name) {
+    alert('Ingresá un nombre para el equipo.');
+    return;
+  }
+  const icon = document.getElementById('dev-icon').value;
+  const slots = parseInt(document.getElementById('dev-slots').value) || 2;
+  const estHours = parseInt(document.getElementById('dev-hours').value) || 24;
+  const id=document.getElementById('dev-edit-id').value;
+  const existing=state.devices.find(d=>d.id===id);
+  if(existing){Object.assign(existing,{name,icon,slots:existing.batteries.length?existing.slots:slots,estHours});record('Equipo corregido',existing.batteries,name);saveState();document.getElementById('deviceModal').classList.add('hidden');renderAll();return;}
+  state.devices.push({
+    id: 'dev_' + Date.now(),
+    name,
+    icon,
+    slots,
+    estHours,
+    hasModes: false,
+    mode: 'normal',
+    batteries: [],
+    startedAt: null,
+    builtin: false
+  });
+  record("Alta de equipo",[],name);
+  saveState();
+  document.getElementById('deviceModal').classList.add('hidden');
+  renderAll();
+}
+
+function deleteDevice(devId) {
+  const d=state.devices.find(x=>x.id===devId);if(!d)return; if(d.batteries.length){alert('Retirá las pilas antes de eliminar el equipo.');return;}
+  if (!confirm('¿Eliminar este equipo?')) return;
+  record('Equipo eliminado',[],d.name);
+  state.devices = state.devices.filter((d) => d.id !== devId);
+  saveState();
+  renderAll();
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  ['all', 'ready', 'discharged', 'charging', 'in_use'].forEach((k) => {
+    const el = document.getElementById('flt-' + k);
+    el.className = k === f
+      ? 'shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold'
+      : 'shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300';
+  });
+  renderBatteries();
+}
+
+function statusBadge(b) {
+  if (b.status === 'in_use' && b.assignedTo) {
+    return `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-sky-500/20 text-sky-300">${esc(b.assignedTo)}</span>`;
+  }
+  const map = {
+    ready: ['Lista', 'bg-emerald-500/20 text-emerald-300'],
+    discharged: ['Descargada', 'bg-rose-500/20 text-rose-300'],
+    charging: ['Cargando', 'bg-amber-500/20 text-amber-300'],
+    in_use: ['En Uso', 'bg-sky-500/20 text-sky-300'],
+    damaged: ['Revisar', 'bg-purple-500/20 text-purple-300']
+  };
+  const [label, cls] = map[b.status] || ['Desconocido', 'bg-slate-800 text-slate-400'];
+  return `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${cls}">${label}</span>`;
+}
+
+function renderBatteries() {
+  const list = document.getElementById('battery-list');
+  const filtered = orderedBatteries().filter((b) => currentFilter === 'all' || b.status === currentFilter);
+  if (!filtered.length) {
+    list.innerHTML = `<div class="card p-4 text-center text-xs text-slate-400">No hay pilas en esta categoría.</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map((b) => `
+    <div onclick="openBatteryModal('${b.id}')" class="card p-2.5 flex items-center justify-between active:scale-[0.99] transition cursor-pointer">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center font-bold text-xs text-amber-400">
+          ${esc(b.code)}
+        </div>
+        <div>
+          <div class="text-xs font-bold text-white">${esc(b.brand)} · <span class="text-slate-400">${b.mah}mAh</span></div>
+          <div class="text-[10px] text-slate-400">
+            Ciclos: <b class="text-slate-200">${b.cycles || 0}</b>
+            ${b.volt ? ` · Tester: <b class="text-emerald-400">${esc(b.volt)}V</b>` : ''}
+            ${b.note ? ` · ${esc(b.note)}` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        ${statusBadge(b)}
+        <span class="text-slate-500 text-xs">✏️</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function openBatteryModal(id = null) {
+  const modal = document.getElementById('batteryModal');
+  const delBtn = document.getElementById('btnDeleteBat');
+  if (id) {
+    const b = state.batteries.find((x) => x.id === id);
+    if (!b) return;
+    document.getElementById('modalTitle').textContent = `Editar Pila ${b.code}`;
+    document.getElementById('edit-id').value = b.id;
+    document.getElementById('edit-code').value = b.code;
+    document.getElementById('edit-mah').value = b.mah;
+    document.getElementById('edit-brand').value = b.brand;
+    document.getElementById('edit-status').value = b.status;
+    document.getElementById('edit-status').disabled=['charging','in_use'].includes(b.status);
+    document.getElementById('edit-volt').value = b.volt || '';
+    document.getElementById('edit-cycles').value = b.cycles || 0;
+    document.getElementById('edit-note').value = b.note || '';
+    delBtn.classList.remove('hidden');
+  } else {
+    document.getElementById('modalTitle').textContent = 'Agregar Nueva Pila';
+    document.getElementById('edit-id').value = '';
+    document.getElementById('edit-code').value = '';
+    document.getElementById('edit-mah').value = 2700;
+    document.getElementById('edit-brand').value = 'Noga Ni-MH';
+    document.getElementById('edit-status').disabled=false;
+    document.getElementById('edit-status').value = 'discharged';
+    document.getElementById('edit-volt').value = '';
+    document.getElementById('edit-cycles').value = 0;
+    document.getElementById('edit-note').value = '';
+    delBtn.classList.add('hidden');
+  }
+  modal.classList.remove('hidden');
+}
+
+function closeBatteryModal() {
+  document.getElementById('batteryModal').classList.add('hidden');
+}
+
+function saveBattery() {
+  const id = document.getElementById('edit-id').value;
+  const code = document.getElementById('edit-code').value.trim().toUpperCase();
+  if (!code) {
+    alert('Ingresá un código identificador para la pila (ej: C1).');
+    return;
+  }
+  if(state.batteries.some(b=>b.id!==id&&b.code.toUpperCase()===code)){alert('Ese código ya existe.');return;}
+  const prev=battery(id);const cycles=Number(document.getElementById('edit-cycles').value);if(!Number.isInteger(cycles)||cycles<0){alert('Los ciclos deben ser un entero no negativo.');return;}
+  const data = {
+    id: id || code + '_' + Date.now(),
+    code,
+    mah: parseInt(document.getElementById('edit-mah').value) || 2700,
+    brand: document.getElementById('edit-brand').value.trim() || 'Ni-MH AA',
+    status: document.getElementById('edit-status').value,
+    volt: document.getElementById('edit-volt').value.trim(),
+    cycles,
+    note: document.getElementById('edit-note').value.trim()
+  };
+  if (id) {
+    const idx = state.batteries.findIndex((x) => x.id === id);
+    if (idx >= 0) {const delta=cycles-prev.cycles;state.batteries[idx] = { ...state.batteries[idx], ...data, id };if(delta)record('Ajuste de ciclos',[id],'Corrección manual del total',delta);else record('Pila corregida',[id]);}
+  } else {
+    state.batteries.push(data);
+    record('Alta de pila',[data.id]);
+  }
+  saveState();
+  closeBatteryModal();
+  renderAll();
+}
+
+function deleteBattery() {
+  const id = document.getElementById('edit-id').value;
+  if(!id)return; if(['charging','in_use'].includes(battery(id)?.status)){alert('Primero retirala del equipo o finalizá/cancelá su carga.');return;}
+  if(!confirm('¿Eliminar esta pila del inventario? Su historial se conserva.'))return;
+  record('Pila eliminada',[id]);
+  state.batteries = state.batteries.filter((x) => x.id !== id);
+  saveState();
+  closeBatteryModal();
+  renderAll();
+}
+
+function addBatchModal() {
+  document.getElementById('batchModal').classList.remove('hidden');
+}
+
+function createBatch() {
+  const prefix = document.getElementById('batch-prefix').value.trim().toUpperCase() || 'C';
+  const count = Math.min(20, Math.max(1, parseInt(document.getElementById('batch-count').value) || 4));
+  const brand = document.getElementById('batch-brand').value.trim() || 'Noga Ni-MH';
+  const mah = parseInt(document.getElementById('batch-mah').value) || 2700;
+  if(state.batteries.some(b=>Array.from({length:count},(_,i)=>prefix+(i+1)).includes(b.code))){alert('Ya existe un código de ese lote. Elegí otro prefijo.');return;}
+  const added=[];
+  for (let i = 1; i <= count; i++) {
+    const code = `${prefix}${i}`;
+    state.batteries.push({
+      id: `${code}_${Date.now()}_${i}`,
+      code,
+      brand,
+      mah,
+      status: 'discharged',
+      cycles: 0,
+      volt: '',
+      note: 'Lote ' + prefix
+    });
+    added.push(state.batteries.at(-1).id);
+  }
+  record('Alta de lote',added,'Lote '+prefix);
+  saveState();
+  document.getElementById('batchModal').classList.add('hidden');
+  renderAll();
+}
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'respaldo-pilas-aa.json';
+  a.click();
+}
+
+function exportExcel() {
+  const labels = {ready:'Lista', discharged:'Descargada', charging:'Cargando', in_use:'En uso', retired:'Retirada', damaged:'Dañada'};
+  const code = id => state.batteries.find(b=>b.id===id)?.code || id;
+  const date = ts => ts ? new Date(ts).toLocaleString('es-AR') : '';
+  const inv = [['Código','Marca','Capacidad (mAh)','Estado','Equipo','Ciclos','Voltaje (V)','Observaciones']];
+  for (const b of orderedBatteries()) inv.push([b.code,b.brand,Number(b.mah)||0,labels[b.status]||b.status,b.assignedTo||'',Number(b.cycles)||0,b.volt===''||b.volt==null?'':(Number.isFinite(Number(String(b.volt).replace(',','.')))?Number(String(b.volt).replace(',','.')):b.volt),b.note||'']);
+  const eq = [['Equipo','Ranuras','Estado','Pilas asignadas','Inicio de uso','Autonomía estimada (h)']];
+  for(const d of state.devices) eq.push([d.name,Number(d.slots),d.batteries?.length?'En uso':'Sin pilas',(d.batteries||[]).map(code).join(' + '),date(d.startedAt),d.hasModes?(d.mode==='constant'?6:20):Number(d.estHours)||0]);
+  const carga = [['Canal','Pilas','Inicio','Fin previsto','Estado']];
+  for(const ch of ['left','right']) { const c=state.charger[ch]; carga.push([ch==='left'?'Izquierdo':'Derecho',c?[code(c.b1),code(c.b2)].join(' + '):'',c?date(c.startTime):'',c?date(c.endTime):'',c?(Date.now()>=c.endTime?'15 h cumplidas':'Cargando'):'Libre']); }
+  const hist=[['Fecha','Movimiento','Pilas','Ciclos por pila','Observaciones'],...state.history.map(e=>[date(e.at),e.type,e.codes,e.delta||0,e.note||''])];
+  const blob = makePilasWorkbook([{name:'Inventario',rows:inv,widths:[14,23,19,19,29,12,15,35]},{name:'Equipos',rows:eq,widths:[30,12,18,27,24,28]},{name:'Cargas actuales',rows:carga,widths:[18,24,25,25,23]},{name:'Historial',rows:hist,widths:[25,31,27,18,55]}]);
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='inventario-pilas-aa.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+
+function importJSON(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (parsed && Array.isArray(parsed.batteries) && Array.isArray(parsed.devices) && parsed.charger) {
+        if(!confirm('¿Reemplazar los datos actuales por el respaldo?'))return;
+        localStorage.setItem(STORAGE_KEY+'_pre_import',JSON.stringify(state));
+        state = parsed;
+        saveState();
+        renderAll();
+        alert('Respaldo restaurado correctamente.');
+      }
+    } catch (err) {
+      alert('Archivo inválido.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function renderAll() {
+  reconcile();
+  const ready = state.batteries.filter((b) => b.status === 'ready').length;
+  const used=state.batteries.filter(b=>b.status==='in_use').length;
+  const charging=state.batteries.filter(b=>b.status==='charging').length;
+  document.getElementById('inventoryCounts').textContent=`${used}/${state.batteries.length} en uso · ${ready} listas · ${charging} cargando · ${state.batteries.length-used-ready-charging} otras`;
+  const notice=document.getElementById('repairNotice');notice.classList.toggle('hidden',!state.repairNotice);notice.innerHTML=state.repairNotice?esc(state.repairNotice)+' <button onclick="cancelRepairNotice()" class="underline">Entendido</button>':'';
+  renderHistory();
+  const total = state.batteries.length;
+  document.getElementById('summaryCounts').textContent = `${ready}/${total} listas · ${used} en uso`;
+  renderCharger();
+  renderDevices();
+  renderBatteries();
+}
+
+renderAll();
+setInterval(updateTimers, 1000);
+</script>
+</body>
+</html>
